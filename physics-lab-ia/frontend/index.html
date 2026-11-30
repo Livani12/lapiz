@@ -1,0 +1,248 @@
+<!DOCTYPE html>
+<html lang="es" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Physics Lab IA – Tu profesor virtual de Física</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+<script src="https://cdn.plot.ly/plotly-2.35.2.min.js"></script>
+<style>
+:root{--bg:#0f172a;--panel:#1e293b;--ink:#e2e8f0;--mut:#94a3b8;--board:#0b3d2e;--line:#334155;--force:#ef4444;--vec:#3b82f6;--formula:#a855f7;--data:#f59e0b;--unk:#10b981}
+[data-theme=light]{--bg:#f1f5f9;--panel:#fff;--ink:#0f172a;--mut:#64748b;--board:#14532d;--line:#cbd5e1}
+*{box-sizing:border-box}body{margin:0;font-family:system-ui,sans-serif;background:var(--bg);color:var(--ink)}
+header{display:flex;justify-content:space-between;align-items:center;padding:10px 16px;border-bottom:1px solid var(--line)}
+h1{font-size:18px;margin:0}h2{font-size:13px;text-transform:uppercase;letter-spacing:.05em;color:var(--mut);margin:12px 0 6px}
+main{display:grid;grid-template-columns:minmax(260px,1fr) minmax(360px,1.6fr) minmax(280px,1.2fr);gap:12px;padding:12px}
+@media(max-width:1000px){main{grid-template-columns:1fr}}
+section{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:12px;min-width:0}
+textarea,select,input[type=number]{width:100%;background:var(--bg);color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:8px;font:inherit}
+textarea{min-height:110px;resize:vertical}
+button{background:#2563eb;color:#fff;border:0;border-radius:8px;padding:8px 12px;font:inherit;cursor:pointer}
+button.sec{background:var(--line);color:var(--ink)}button:disabled{opacity:.5}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:6px 0}.row>*{flex:1}
+table{width:100%;border-collapse:collapse;font-size:13px}td,th{border-bottom:1px solid var(--line);padding:4px;text-align:left}
+mark{border-radius:3px;padding:0 2px;color:#000}
+#board{background:var(--board);border-radius:10px;width:100%}
+.step{display:none;border-left:3px solid var(--formula);padding:6px 10px;margin:8px 0;background:var(--bg);border-radius:6px}
+.step.visible{display:block}.step.active{border-color:var(--data)}.step b{color:var(--data)}
+.result{background:var(--unk);color:#00140a;border-radius:8px;padding:8px;font-weight:600;margin-top:8px}
+.badge{display:inline-block;padding:2px 8px;border-radius:99px;font-size:12px}.ok{background:#16a34a}.warn{background:#d97706}
+#status{color:var(--mut);font-size:13px}
+@media print{header,#left,#ctrl,.noprint{display:none!important}main{display:block}.step{display:block!important}body{background:#fff;color:#000}section{border:0}}
+</style>
+</head>
+<body>
+<header>
+  <h1>🧪 Physics Lab IA <small style="color:var(--mut)">– Tu profesor virtual de Física</small></h1>
+  <button class="sec" onclick="toggleTheme()">🌓 Modo</button>
+</header>
+<main>
+<section id="left">
+  <h2>Problema</h2>
+  <textarea id="text" placeholder="Escribe el problema o pega una imagen (Ctrl+V)…"></textarea>
+  <div class="row"><input type="file" id="file" accept="image/*,application/pdf"></div>
+  <div class="row">
+    <select id="level"><option>secundaria</option><option>preuniversitario</option><option selected>universitario</option></select>
+    <select id="difficulty"><option value="básica">Explicación básica</option><option value="media" selected>Media</option><option value="avanzada">Avanzada</option></select>
+  </div>
+  <details><summary>⚙️ Configuración</summary>
+    <div class="row"><label>g (m/s²)<input type="number" id="g" value="9.8" step="0.01"></label>
+    <label>Decimales<input type="number" id="dec" value="2" min="0" max="10"></label></div>
+    <div class="row"><label><input type="checkbox" id="sci"> Notación científica</label>
+    <label><input type="checkbox" id="exact"> Resolución exacta</label></div>
+    <div class="row"><label>Velocidad voz<input type="range" id="rate" min="0.6" max="1.6" step="0.1" value="1"></label></div>
+  </details>
+  <div class="row"><button id="go" onclick="solve()">Resolver</button></div>
+  <div id="status"></div>
+  <div id="stmt"></div><div id="tables"></div>
+</section>
+
+<section id="center">
+  <h2>Pizarra</h2>
+  <svg id="board" viewBox="0 0 600 340"></svg>
+  <div id="ctrl" class="row">
+    <button class="sec" onclick="go(S.step-1)">⏮</button>
+    <button id="pp" class="sec" onclick="togglePlay()">▶ Reproducir</button>
+    <button class="sec" onclick="go(S.step+1)">⏭</button>
+    <button class="sec" onclick="S.playing=false;go(0);">🔁 Repetir</button>
+    <label style="flex:0"><input type="checkbox" id="voice" checked> 🔊</label>
+  </div>
+  <h2>Simulación</h2>
+  <div id="sliders"></div><div id="live"></div>
+  <div id="plot" style="height:320px"></div>
+</section>
+
+<section id="right">
+  <h2>Procedimiento</h2>
+  <div id="verif"></div><div id="steps"></div><div id="res"></div><div id="extra"></div>
+  <div class="noprint" id="askbox" style="display:none">
+    <h2>Pregúntale al profesor</h2>
+    <div class="row"><input id="q" style="flex:3;background:var(--bg);color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:8px" placeholder="¿Por qué se usa esta fórmula?"><button onclick="ask()">Preguntar</button></div>
+    <div id="ans"></div>
+  </div>
+  <h2 class="noprint">Exportar</h2>
+  <div class="row noprint">
+    <button class="sec" onclick="window.print()">PDF</button><button class="sec" onclick="exportWord()">Word</button>
+    <button class="sec" onclick="exportTex()">LaTeX</button><button class="sec" onclick="exportSVG()">Diagrama SVG</button>
+    <button class="sec" onclick="Plotly.downloadImage('plot',{format:'png',filename:'grafica'})">Gráfica PNG</button>
+    <button class="sec" onclick="Plotly.downloadImage('plot',{format:'svg',filename:'grafica'})">Gráfica SVG</button>
+  </div>
+</section>
+</main>
+
+<script>
+const $ = s => document.querySelector(s);
+const COL = ["#f59e0b","#60a5fa","#34d399","#f87171","#c084fc","#2dd4bf"];
+const S = {sol:null, step:-1, playing:false, file:null, params:{}};
+const esc = s => String(s).replace(/[&<>]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;"}[c]));
+const tex = (t, el, display=true) => { try { katex.render(t||"", el, {displayMode:display, throwOnError:false}); } catch { el.textContent = t; } };
+function toggleTheme(){ const h=document.documentElement; h.dataset.theme = h.dataset.theme==="dark"?"light":"dark"; }
+
+// ---- entrada de archivos / imágenes pegadas
+const b64 = f => new Promise(r => { const fr=new FileReader(); fr.onload=()=>r(fr.result.split(",")[1]); fr.readAsDataURL(f); });
+async function setFile(f){ S.file = {b64: await b64(f), media_type: f.type}; $("#status").textContent = "Archivo cargado: " + (f.name||"imagen pegada"); }
+$("#file").onchange = e => e.target.files[0] && setFile(e.target.files[0]);
+document.addEventListener("paste", e => { const it=[...e.clipboardData.items].find(i=>i.type.startsWith("image/")); if(it) setFile(it.getAsFile()); });
+
+// ---- resolver
+async function solve(){
+  if(!$("#text").value.trim() && !S.file) return $("#status").textContent="Escribe o sube un problema.";
+  $("#go").disabled = true; $("#status").textContent = "Analizando…";
+  try{
+    const r = await fetch("/api/solve", {method:"POST", headers:{"Content-Type":"application/json"}, body: JSON.stringify({
+      text: $("#text").value, level: $("#level").value, file: S.file,
+      config:{g:+$("#g").value, decimals:+$("#dec").value, sci:$("#sci").checked, exact:$("#exact").checked, difficulty:$("#difficulty").value}})});
+    if(!r.ok) throw new Error((await r.json()).detail || r.statusText);
+    S.sol = await r.json(); S.step = -1; S.playing = false;
+    S.params = {g:+$("#g").value, ...(S.sol.modelo?.params||{})};
+    render(); $("#status").textContent = "";
+  }catch(e){ $("#status").textContent = "Error: " + e.message; }
+  $("#go").disabled = false;
+}
+
+function render(){
+  const s = S.sol, datos = s.datos||[];
+  // enunciado con datos resaltados
+  let html = esc($("#text").value || "(problema enviado como imagen/PDF)");
+  datos.forEach((d,i) => { if(d.texto){ const t=esc(d.texto); html = html.replace(t, `<mark style="background:${COL[i%6]}">${t}</mark>`); }});
+  $("#stmt").innerHTML = `<h2>Enunciado</h2><p>${html.replace(/\n/g,"<br>")}</p>`;
+  const row = (a)=>`<tr>${a.map(x=>`<td>${esc(x??"")}</td>`).join("")}</tr>`;
+  $("#tables").innerHTML = `<h2>${esc(s.tema||"")} · ${esc(s.subtema||"")}</h2>
+    <table><tr><th>Magnitud</th><th>Símbolo</th><th>Valor</th><th>Unidad</th></tr>${datos.map(d=>row([d.magnitud,d.simbolo,d.valor,d.unidad])).join("")}</table>
+    <h2>Incógnitas</h2><table>${(s.incognitas||[]).map(d=>row([d.magnitud,d.simbolo,d.unidad])).join("")}</table>
+    ${(s.faltan_datos||[]).length?`<h2 style="color:#f87171">⚠ Faltan datos</h2><ul>${s.faltan_datos.map(x=>`<li>${esc(x)}</li>`).join("")}</ul>`:""}
+    <h2>Leyes aplicables</h2><ul>${(s.leyes||[]).map(x=>`<li>${esc(x)}</li>`).join("")}</ul>`;
+  // pasos
+  $("#steps").innerHTML = ""; 
+  (s.pasos||[]).forEach((p,i) => {
+    const d = document.createElement("div"); d.className="step"; d.id="st"+i;
+    d.innerHTML = `<b>Paso ${i+1}. ${esc(p.titulo)}</b><p>${esc(p.explicacion)}</p><div class="f"></div>`;
+    $("#steps").appendChild(d); if(p.formula_latex) tex(p.formula_latex, d.querySelector(".f"));
+  });
+  const r = s.resultado;
+  $("#res").innerHTML = r ? `<div class="result" id="resbox" style="display:none">Resultado: ${esc(r.valor)} ${esc(r.unidad)}<br><small>${esc(r.significado||"")}</small></div>` : "";
+  $("#extra").innerHTML = [["Errores frecuentes",s.errores_frecuentes],["Métodos alternativos",s.metodos_alternativos]]
+    .filter(x=>x[1]?.length).map(x=>`<h2>${x[0]}</h2><ul>${x[1].map(y=>`<li>${esc(y)}</li>`).join("")}</ul>`).join("");
+  const v = s.verificacion;
+  $("#verif").innerHTML = !v?.soportado ? `<span class="badge warn">Sin verificación SymPy para este tipo</span>`
+    : v.ok===false ? `<span class="badge warn">⚠ SymPy discrepa: ${v.detalle.filter(d=>!d.ok).map(d=>`${d.magnitud} IA=${d.ia} / SymPy=${d.sympy}`).join("; ")}</span>`
+    : `<span class="badge ok">✓ Verificado con SymPy</span>`;
+  $("#askbox").style.display = "block";
+  buildSliders(); go(0);
+}
+
+// ---- profesor virtual: pasos, voz, controles
+function go(i){
+  const n = (S.sol?.pasos||[]).length; if(!n) return;
+  speechSynthesis.cancel(); S.step = Math.max(0, Math.min(n-1, i));
+  document.querySelectorAll(".step").forEach((el,k)=>{ el.classList.toggle("visible",k<=S.step); el.classList.toggle("active",k===S.step); });
+  $("#st"+S.step).scrollIntoView({block:"nearest",behavior:"smooth"});
+  const rb=$("#resbox"); if(rb) rb.style.display = S.step>=n-2 ? "block":"none";
+  drawBoard(S.step/(n-1||1));
+  if($("#voice").checked && S.playing){
+    const u = new SpeechSynthesisUtterance(S.sol.pasos[S.step].narracion || S.sol.pasos[S.step].explicacion);
+    u.lang="es-ES"; u.rate=+$("#rate").value; u.onend=()=>{ if(S.playing){ S.step<n-1 ? go(S.step+1) : (S.playing=false, $("#pp").textContent="▶ Reproducir"); } };
+    speechSynthesis.speak(u);
+  } else if(S.playing){ clearTimeout(S.t); S.t=setTimeout(()=>S.step<n-1?go(S.step+1):stop(),3500); }
+}
+function stop(){ S.playing=false; clearTimeout(S.t); speechSynthesis.cancel(); $("#pp").textContent="▶ Reproducir"; }
+function togglePlay(){ if(S.playing) return stop(); S.playing=true; $("#pp").textContent="⏸ Pausar"; go(S.step); }
+async function ask(){
+  const q=$("#q").value.trim(); if(!q||!S.sol) return; $("#ans").textContent="…";
+  const r = await fetch("/api/ask",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({question:q,step:S.sol.pasos[S.step],context:$("#text").value})});
+  const j = await r.json(); $("#ans").textContent = j.respuesta || j.detail;
+}
+
+// ---- física local para pizarra/simulación (la verificación oficial la hace SymPy en el servidor)
+function parab(p){
+  const th=p.angle*Math.PI/180, vx=p.v0*Math.cos(th), vy=p.v0*Math.sin(th), g=p.g||9.8, h0=p.h0||0;
+  const tv=(vy+Math.sqrt(vy*vy+2*g*h0))/g, pts=[];
+  for(let i=0;i<=80;i++){ const t=tv*i/80; pts.push([vx*t, h0+vy*t-g*t*t/2, t]); }
+  return {vx,vy,tv,range:vx*tv,hmax:h0+(vy>0?vy*vy/(2*g):0),pts};
+}
+function oneD(p, T=10){ const a=p.type==="caida_libre"?-(p.g||9.8):(p.a||0), pts=[];
+  for(let i=0;i<=80;i++){ const t=T*i/80; pts.push([t,(p.x0||0)+(p.v0||0)*t+a*t*t/2,(p.v0||0)+a*t]); } return {a,pts}; }
+const tipo = () => S.sol?.modelo?.tipo;
+
+function buildSliders(){
+  const t = tipo(), P = S.params, defs = t==="parabolico" ? [["v0",0,100],["angle",0,90],["h0",0,100],["g",1,25]]
+    : (["mruv","mru","caida_libre"].includes(t) ? [["x0",-100,100],["v0",-50,50],["a",-20,20],["t",0,20]] : []);
+  $("#sliders").innerHTML = defs.map(([k,a,b])=>`<div class="row"><span style="flex:0 0 60px">${k}</span><input type="range" min="${a}" max="${b}" step="0.1" value="${P[k]??0}" oninput="S.params['${k}']=+this.value;simulate();drawBoard(1)"><output id="o_${k}" style="flex:0 0 50px">${P[k]??0}</output></div>`).join("");
+  simulate();
+}
+function simulate(){
+  const t=tipo(), P=S.params, dk=$("#dec").value, sci=$("#sci").checked, fmt=x=>sci?x.toExponential(+dk):x.toFixed(+dk);
+  for(const k in P){ const o=$("#o_"+k); if(o) o.textContent=P[k]; }
+  let traces=[], layout={margin:{t:30,l:50,r:10,b:40},paper_bgcolor:"rgba(0,0,0,0)",plot_bgcolor:"rgba(0,0,0,0)",font:{color:getComputedStyle(document.body).color}}, live="";
+  if(t==="parabolico"){ const r=parab(P);
+    traces=[{x:r.pts.map(p=>p[0]),y:r.pts.map(p=>p[1]),mode:"lines",name:"Trayectoria",line:{color:"#3b82f6"}}];
+    layout.title="Trayectoria y(x)"; layout.xaxis={title:"x (m)"}; layout.yaxis={title:"y (m)"};
+    live=`Alcance = ${fmt(r.range)} m · Tiempo de vuelo = ${fmt(r.tv)} s · Altura máx. = ${fmt(r.hmax)} m`;
+  } else if(["mruv","mru","caida_libre"].includes(t)){ const r=oneD({...P,type:t});
+    traces=[{x:r.pts.map(p=>p[0]),y:r.pts.map(p=>p[1]),name:"x(t)"},{x:r.pts.map(p=>p[0]),y:r.pts.map(p=>p[2]),name:"v(t)"}];
+    layout.title="Posición y velocidad vs tiempo"; layout.xaxis={title:"t (s)"};
+    const T=P.t||0; live=`En t=${T} s: x = ${fmt((P.x0||0)+(P.v0||0)*T+r.a*T*T/2)} m · v = ${fmt((P.v0||0)+r.a*T)} m/s`;
+  }
+  $("#live").textContent = live; if(traces.length) Plotly.react("plot",traces,layout,{responsive:true});
+}
+
+// ---- pizarra SVG: se dibuja progresivamente (frac = avance de la explicación)
+function drawBoard(frac){
+  const t=tipo(), P=S.params, W=600,H=340,m=40; let s="";
+  const arrow=(x1,y1,x2,y2,c,lab)=>`<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${c}" stroke-width="3" marker-end="url(#ah${c.slice(1)})"/><text x="${x2+5}" y="${y2-5}" fill="${c}" font-size="14">${lab}</text>`;
+  const defs=["#3b82f6","#ef4444","#f59e0b","#34d399"].map(c=>`<marker id="ah${c.slice(1)}" markerWidth="8" markerHeight="8" refX="6" refY="3" orient="auto"><path d="M0,0 L6,3 L0,6 z" fill="${c}"/></marker>`).join("");
+  s+=`<line x1="${m}" y1="${H-m}" x2="${W-10}" y2="${H-m}" stroke="#fff" stroke-width="1.5"/><line x1="${m}" y1="${H-m}" x2="${m}" y2="10" stroke="#fff" stroke-width="1.5"/><text x="${W-20}" y="${H-m+16}" fill="#fff">x</text><text x="${m-14}" y="18" fill="#fff">y</text>`;
+  if(t==="parabolico"){
+    const r=parab(P), sx=(W-m-30)/Math.max(r.range,1), sy=(H-m-30)/Math.max(r.hmax,1), k=Math.min(sx,sy*1.0);
+    const X=x=>m+x*k, Y=y=>H-m-y*k;
+    if(frac>=.2) s+=`<path d="${r.pts.map((p,i)=>(i?"L":"M")+X(p[0])+","+Y(p[1])).join(" ")}" fill="none" stroke="#fff" stroke-dasharray="6 4" stroke-width="2"/>`;
+    const x0=X(0),y0=Y(P.h0||0), L=60;
+    if(frac>=.4) s+=arrow(x0,y0,x0+L*Math.cos(P.angle*Math.PI/180),y0-L*Math.sin(P.angle*Math.PI/180),"#3b82f6","v₀");
+    if(frac>=.55) s+=`<line x1="${x0}" y1="${y0}" x2="${x0+L*Math.cos(P.angle*Math.PI/180)}" y2="${y0}" stroke="#f59e0b" stroke-dasharray="3 3"/><text x="${x0+L/3}" y="${y0+16}" fill="#f59e0b">v₀ₓ</text><line x1="${x0+L*Math.cos(P.angle*Math.PI/180)}" y1="${y0}" x2="${x0+L*Math.cos(P.angle*Math.PI/180)}" y2="${y0-L*Math.sin(P.angle*Math.PI/180)}" stroke="#34d399" stroke-dasharray="3 3"/><text x="${x0+L*Math.cos(P.angle*Math.PI/180)+4}" y="${y0-L*Math.sin(P.angle*Math.PI/180)/2}" fill="#34d399">v₀ᵧ</text><text x="${x0+22}" y="${y0-6}" fill="#fff" font-size="12">θ=${P.angle}°</text>`;
+    if(frac>=.7){ const hp=r.pts.reduce((a,b)=>b[1]>a[1]?b:a); s+=`<circle cx="${X(hp[0])}" cy="${Y(hp[1])}" r="5" fill="#ef4444"/><text x="${X(hp[0])+8}" y="${Y(hp[1])-8}" fill="#ef4444">h máx</text>`; s+=arrow(X(hp[0]),Y(hp[1]),X(hp[0]),Y(hp[1])+40,"#ef4444","g"); }
+    if(frac>=.85) s+=`<line x1="${X(0)}" y1="${H-m+22}" x2="${X(r.range)}" y2="${H-m+22}" stroke="#34d399" stroke-width="2"/><text x="${X(r.range/2)-30}" y="${H-m+36}" fill="#34d399">alcance</text>`;
+  } else if(["mruv","mru","caida_libre"].includes(t)){
+    const r=oneD({...P,type:t}), T=P.t||0, xf=(P.x0||0)+(P.v0||0)*T+r.a*T*T/2, lo=Math.min(P.x0||0,xf,0), hi=Math.max(P.x0||0,xf,1), k=(W-2*m-40)/(hi-lo||1), X=x=>m+20+(x-lo)*k, y=H-m-40;
+    const vert=t==="caida_libre";
+    if(frac>=.2) s+=`<circle cx="${X(P.x0||0)}" cy="${y}" r="7" fill="#fff"/><text x="${X(P.x0||0)-10}" y="${y+24}" fill="#fff">inicio</text>`;
+    if(frac>=.4) s+=`<circle cx="${X(xf)}" cy="${y}" r="7" fill="#34d399"/><text x="${X(xf)-8}" y="${y+24}" fill="#34d399">final</text>`;
+    if(frac>=.55) s+=arrow(X(P.x0||0),y-20,X(P.x0||0)+Math.sign(P.v0||1)*50,y-20,"#3b82f6","v₀");
+    if(frac>=.7&&r.a) s+=arrow(X(xf),y-50,X(xf)+Math.sign(r.a)*50,y-50,"#ef4444","a");
+    if(vert) s+=`<text x="${m+20}" y="40" fill="#fbbf24" font-size="12">(1D: x representa la altura)</text>`;
+  } else s+=`<text x="${m+10}" y="${H/2}" fill="#fff">Figura automática disponible para: parabólico, MRU/MRUV y caída libre.</text>`;
+  $("#board").innerHTML = `<defs>${defs}</defs>`+s;
+}
+
+// ---- exportación
+const dl=(name,mime,data)=>{ const a=document.createElement("a"); a.href=URL.createObjectURL(new Blob([data],{type:mime})); a.download=name; a.click(); };
+function exportSVG(){ dl("diagrama.svg","image/svg+xml",$("#board").outerHTML.replace("<svg",'<svg xmlns="http://www.w3.org/2000/svg" style="background:#0b3d2e"')); }
+function exportTex(){ const s=S.sol; if(!s) return;
+  dl("solucion.tex","text/plain",`\\documentclass{article}\\usepackage[utf8]{inputenc}\\usepackage{amsmath}\\begin{document}\n`+
+  s.pasos.map((p,i)=>`\\section*{Paso ${i+1}. ${p.titulo}}\n${p.explicacion}\n\\[ ${p.formula_latex||""} \\]\n`).join("\n")+`\\end{document}`); }
+function exportWord(){ if(!S.sol) return;
+  dl("solucion.doc","application/msword",`<html><meta charset="utf-8"><body><h1>${esc(S.sol.tema||"Solución")}</h1>`+
+  S.sol.pasos.map((p,i)=>`<h3>Paso ${i+1}. ${esc(p.titulo)}</h3><p>${esc(p.explicacion)}</p><p><i>${esc(p.formula_latex||"")}</i></p>`).join("")+
+  `<h2>Resultado: ${esc(S.sol.resultado?.valor||"")} ${esc(S.sol.resultado?.unidad||"")}</h2></body></html>`); }
+</script>
+</body></html>
